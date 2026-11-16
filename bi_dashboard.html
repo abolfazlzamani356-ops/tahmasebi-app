@@ -1,0 +1,652 @@
+{% extends "base.html" %}
+
+{% block title %}داشبورد هوش تجاری و تحلیل عملکرد مدیران | فروشگاه‌های طهماسبی{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-2 sm:px-4 lg:px-6 py-4 space-y-6">
+
+    <!-- Header & Dynamic Time Filter Bar -->
+    <div class="glass-card p-4 sm:p-6 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 border border-indigo-500/20 bg-slate-900/80 shadow-xl">
+        <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-cyan-400 flex items-center justify-center text-2xl shadow-lg shadow-indigo-500/30">
+                📈
+            </div>
+            <div>
+                <h1 class="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
+                    مرکز تحلیل هوش تجاری و تصمیم‌گیری مدیریتی (Executive BI)
+                    <span class="text-xs px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-bold">هوشمند v14</span>
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-400 mt-1">تحلیل روند فروش، سود واقعی، سهم بازار برندها، خط تولید کارگاه و ریسک چک‌ها</p>
+            </div>
+        </div>
+
+        <!-- Filter Controls Form -->
+        <div class="flex flex-wrap items-center gap-2 bg-slate-950/60 p-2 rounded-xl border border-slate-800">
+            <div class="flex items-center gap-1.5 text-xs text-slate-400 font-bold px-1">
+                <span>⏱️ فیلتر دوره:</span>
+            </div>
+            
+            <select id="biYearSelect" onchange="loadBiAnalyticsData()" class="bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-2 font-bold focus:ring-2 focus:ring-indigo-500">
+                {% for y in [1403, 1404, 1405] %}
+                <option value="{{ y }}" {% if selected_year == y %}selected{% endif %}>سال {{ y }}</option>
+                {% endfor %}
+            </select>
+
+            <select id="biMonthSelect" onchange="loadBiAnalyticsData()" class="bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-2 font-bold focus:ring-2 focus:ring-indigo-500">
+                <option value="0" {% if selected_month == 0 %}selected{% endif %}>کل سال (۱۲ ماه)</option>
+                {% set months = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'] %}
+                {% for m in range(1, 13) %}
+                <option value="{{ m }}" {% if selected_month == m %}selected{% endif %}>{{ months[m-1] }}</option>
+                {% endfor %}
+            </select>
+
+            <select id="biShopSelect" onchange="loadBiAnalyticsData()" class="bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-2 font-bold focus:ring-2 focus:ring-indigo-500">
+                <option value="all">تمام شعب و کارگاه</option>
+                {% for s in shops %}
+                <option value="{{ s.id }}">{{ s.name }}</option>
+                {% endfor %}
+            </select>
+
+            <button onclick="loadBiAnalyticsData()" class="touch-action-btn px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black rounded-lg transition shadow-md shadow-indigo-600/30 flex items-center gap-1">
+                <span id="biRefreshIcon">🔄</span>
+                <span>بروزرسانی</span>
+            </button>
+            <span id="biSpinner" class="htmx-indicator animate-spin text-indigo-400 text-sm">⏳</span>
+        </div>
+    </div>
+
+    <!-- Executive KPI Cards Grid (Touch Friendly & Responsive) -->
+    <div id="biKpisContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+        <!-- KPI 1: Net Sales -->
+        <div class="glass-card p-4 rounded-xl border border-slate-800 bg-slate-900/60 relative overflow-hidden group hover:border-indigo-500/40 transition">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-bold mb-1">
+                <span>فروش خالص تعهدی</span>
+                <span class="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">💰</span>
+            </div>
+            <div class="text-lg sm:text-xl font-black text-white" id="kpiNetSales">-- تومان</div>
+            <div class="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
+                <span>ناخالص: <b id="kpiGrossSales" class="text-slate-300">--</b></span>
+                <span class="text-rose-400" id="kpiReturns">مرجوعی: --</span>
+            </div>
+            <div class="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 to-cyan-400"></div>
+        </div>
+
+        <!-- KPI 2: Real Gross Profit -->
+        <div class="glass-card p-4 rounded-xl border border-slate-800 bg-slate-900/60 relative overflow-hidden group hover:border-emerald-500/40 transition">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-bold mb-1">
+                <span>سود ناخالص واقعی</span>
+                <span class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400">📈</span>
+            </div>
+            <div class="text-lg sm:text-xl font-black text-emerald-400" id="kpiGrossProfit">-- تومان</div>
+            <div class="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
+                <span>حاشیه سود ناخالص:</span>
+                <span class="text-emerald-300 font-bold" id="kpiGrossMargin">--%</span>
+            </div>
+            <div class="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400"></div>
+        </div>
+
+        <!-- KPI 3: Net Cash & Collections -->
+        <div class="glass-card p-4 rounded-xl border border-slate-800 bg-slate-900/60 relative overflow-hidden group hover:border-cyan-500/40 transition">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-bold mb-1">
+                <span>وصولی نقد و کارتخوان</span>
+                <span class="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400">💳</span>
+            </div>
+            <div class="text-lg sm:text-xl font-black text-cyan-400" id="kpiCollectedCash">-- تومان</div>
+            <div class="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
+                <span>درصد نقدینگی فروش:</span>
+                <span class="text-cyan-300 font-bold" id="kpiCashRatio">--%</span>
+            </div>
+            <div class="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-cyan-500 to-blue-500"></div>
+        </div>
+
+        <!-- KPI 4: Cheques in Portfolio -->
+        <div class="glass-card p-4 rounded-xl border border-slate-800 bg-slate-900/60 relative overflow-hidden group hover:border-amber-500/40 transition">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-bold mb-1">
+                <span>ارزش چک‌های در دست</span>
+                <span class="p-1.5 rounded-lg bg-amber-500/10 text-amber-400">🗓️</span>
+            </div>
+            <div class="text-lg sm:text-xl font-black text-amber-400" id="kpiChequesTotal">-- تومان</div>
+            <div class="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
+                <span>تعداد چک در جریان:</span>
+                <span class="text-amber-300 font-bold" id="kpiChequesCount">-- فقره</span>
+            </div>
+            <div class="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 to-orange-400"></div>
+        </div>
+
+        <!-- KPI 5: Workshop Orders Active -->
+        <div class="glass-card p-4 rounded-xl border border-slate-800 bg-slate-900/60 relative overflow-hidden group hover:border-rose-500/40 transition">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-bold mb-1">
+                <span>سفارشات فعال کارگاه</span>
+                <span class="p-1.5 rounded-lg bg-purple-500/10 text-purple-400">🔨</span>
+            </div>
+            <div class="text-lg sm:text-xl font-black text-purple-300" id="kpiWorkshopActiveCount">-- سفارش</div>
+            <div class="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
+                <span>ارزش سفارشات فعال:</span>
+                <span class="text-purple-300 font-bold" id="kpiWorkshopActiveValue">--</span>
+            </div>
+            <div class="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-purple-500 to-pink-500"></div>
+        </div>
+    </div>
+
+    <!-- Charts Row 1: Sales/Profit Trend & Brand Market Share -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Chart 1: Sales & Profit Trend (2 Columns) -->
+        <div class="lg:col-span-2 glass-card p-4 sm:p-5 rounded-2xl border border-slate-800 bg-slate-900/80 shadow-lg flex flex-col justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-2">
+                    <span class="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 text-lg">📊</span>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-white">روند فروش و سود ناخالص به تفکیک روز/شعب</h2>
+                        <p class="text-xs text-slate-400">مقایسه فروش خالص و سود واقعی در بازه زمانی انتخابی</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 text-xs">
+                    <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-indigo-500/20 text-indigo-300 font-bold">
+                        <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span> شعبه ۱ (فروش)
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-cyan-500/20 text-cyan-300 font-bold">
+                        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span> شعبه ۲ (فروش)
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> سود کل
+                    </span>
+                </div>
+            </div>
+            <div class="relative w-full h-[280px] sm:h-[320px]">
+                <canvas id="biSalesProfitTrendChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Chart 2: Brand Market Share & Margin (1 Column) -->
+        <div class="glass-card p-4 sm:p-5 rounded-2xl border border-slate-800 bg-slate-900/80 shadow-lg flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-2">
+                    <span class="p-2 rounded-xl bg-cyan-500/10 text-cyan-400 text-lg">🏷️</span>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-white">سهم بازار و حاشیه سود برندها</h2>
+                        <p class="text-xs text-slate-400">توزیع سهم فروش برندهای معتبر و سفارشی</p>
+                    </div>
+                </div>
+            </div>
+            <div class="relative w-full h-[220px] flex items-center justify-center">
+                <canvas id="biBrandShareDonutChart"></canvas>
+            </div>
+            <!-- Top Brands Quick Legend -->
+            <div id="biTopBrandsLegend" class="mt-3 space-y-1.5 max-h-36 overflow-y-auto text-xs">
+                <!-- Dynamically populated -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts Row 2: Workshop Production & Cheques Maturity Analysis -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Chart 3: Workshop Production & Orders Status Funnel -->
+        <div class="glass-card p-4 sm:p-5 rounded-2xl border border-slate-800 bg-slate-900/80 shadow-lg">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-2">
+                    <span class="p-2 rounded-xl bg-purple-500/10 text-purple-400 text-lg">🏭</span>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-white">تحلیل جامع کارگاه و خط تولید کابین</h2>
+                        <p class="text-xs text-slate-400">وضعیت پیشرفت سفارشات ساخت و مراحل ۷گانه تولید</p>
+                    </div>
+                </div>
+                <a href="{{ url_for('workshop_orders_hub') }}" class="text-xs text-purple-400 hover:text-purple-300 font-bold flex items-center gap-1">
+                    مشاهده کارگاه <span>←</span>
+                </a>
+            </div>
+            <div class="relative w-full h-[240px]">
+                <canvas id="biWorkshopOrdersChart"></canvas>
+            </div>
+            <!-- Workshop Status Badges -->
+            <div id="biWorkshopStatsGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4 text-center text-xs">
+                <!-- Dynamically populated -->
+            </div>
+        </div>
+
+        <!-- Chart 4: Cheques Analysis & Maturity Buckets -->
+        <div class="glass-card p-4 sm:p-5 rounded-2xl border border-slate-800 bg-slate-900/80 shadow-lg">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-2">
+                    <span class="p-2 rounded-xl bg-amber-500/10 text-amber-400 text-lg">🗓️</span>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-white">تحلیل ریسک و سررسید چک‌های دریافتی</h2>
+                        <p class="text-xs text-slate-400">تفکیک وضعیت وصولی، برگشتی و افق سررسیدهای پیش‌رو</p>
+                    </div>
+                </div>
+                <a href="{{ url_for('cheques_view') }}" class="text-xs text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1">
+                    مدیریت چک‌ها <span>←</span>
+                </a>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                <div class="relative h-[220px]">
+                    <canvas id="biChequesStatusDonutChart"></canvas>
+                </div>
+                <div id="biChequesMaturityBuckets" class="space-y-2.5 text-xs">
+                    <!-- Dynamically populated -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Section 3: Top Debtors and Credit Exposure (Touch Friendly Table) -->
+    <div class="glass-card p-4 sm:p-5 rounded-2xl border border-slate-800 bg-slate-900/80 shadow-lg">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800">
+            <div class="flex items-center gap-2">
+                <span class="p-2 rounded-xl bg-rose-500/10 text-rose-400 text-lg">⚠️</span>
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-white">بدهکاران عمده و مانده حساب مشتریان (Credit Risk Exposure)</h2>
+                    <p class="text-xs text-slate-400">فهرست مشتریان با بیشترین بدهی معوق و ریسک اعتباری</p>
+                </div>
+            </div>
+            <a href="{{ url_for('customers_view') }}" class="touch-action-btn px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-lg border border-slate-700 transition">
+                مشاهده همه بدهکاران و صدور اکسل
+            </a>
+        </div>
+
+        <div class="table-responsive-touch">
+            <table class="w-full text-right text-xs table-mobile-card">
+                <thead>
+                    <tr class="text-slate-400 border-b border-slate-800 pb-2 font-bold">
+                        <th class="p-2.5">رتبه</th>
+                        <th class="p-2.5">نام مشتری</th>
+                        <th class="p-2.5">شماره تماس</th>
+                        <th class="p-2.5 text-left">مانده بدهی (تومان)</th>
+                        <th class="p-2.5 text-center">وضعیت ریسک</th>
+                        <th class="p-2.5 text-center">عملیات</th>
+                    </tr>
+                </thead>
+                <tbody id="biDebtorsTableBody" class="divide-y divide-slate-800/60">
+                    <tr>
+                        <td colspan="6" class="text-center py-6 text-slate-500">در حال دریافت داده‌های اعتباری...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<!-- Interactive Chart.js and BI Controller Script -->
+<script>
+let biTrendChart = null;
+let biBrandChart = null;
+let biWorkshopChart = null;
+let biChequesChart = null;
+
+function formatNumber(num) {
+    if (num === null || num === undefined) return '۰';
+    return Number(num).toLocaleString('fa-IR');
+}
+
+async function loadBiAnalyticsData() {
+    const year = document.getElementById('biYearSelect').value;
+    const month = document.getElementById('biMonthSelect').value;
+    const shop = document.getElementById('biShopSelect').value;
+    const spinner = document.getElementById('biSpinner');
+    const refreshIcon = document.getElementById('biRefreshIcon');
+
+    if (spinner) spinner.style.display = 'inline-flex';
+    if (refreshIcon) refreshIcon.classList.add('animate-spin');
+
+    try {
+        const resp = await fetch(`/api/admin/bi_analytics?year=${year}&month=${month}&shop_id=${shop}`);
+        if (!resp.ok) throw new Error('Network error: ' + resp.status);
+        const data = await resp.json();
+
+        // 1. Update KPIs
+        const bs = data.store_balance_sheet || data.balance_sheet || {};
+        document.getElementById('kpiNetSales').textContent = formatNumber(bs.net_sales || 0) + ' تومان';
+        document.getElementById('kpiGrossSales').textContent = formatNumber(bs.gross_sales || 0);
+        document.getElementById('kpiReturns').textContent = 'مرجوعی: ' + formatNumber(bs.returns_amount || 0);
+
+        document.getElementById('kpiGrossProfit').textContent = formatNumber(bs.gross_profit || 0) + ' تومان';
+        document.getElementById('kpiGrossMargin').textContent = (bs.gross_margin_percent || 0) + '%';
+
+        document.getElementById('kpiCollectedCash').textContent = formatNumber(bs.collected_immediate || 0) + ' تومان';
+        const netSales = bs.net_sales || 1;
+        const cashRatio = Math.round(((bs.collected_immediate || 0) / netSales) * 100);
+        document.getElementById('kpiCashRatio').textContent = cashRatio + '%';
+
+        document.getElementById('kpiChequesTotal').textContent = formatNumber(bs.cheques_total || 0) + ' تومان';
+        const chequesStats = data.cheques_stats || {};
+        document.getElementById('kpiChequesCount').textContent = (chequesStats.pending_count || 0) + ' فقره';
+
+        const workshopStats = data.workshop_stats || {};
+        document.getElementById('kpiWorkshopActiveCount').textContent = (workshopStats.active_count || 0) + ' سفارش';
+        document.getElementById('kpiWorkshopActiveValue').textContent = formatNumber(workshopStats.active_value || 0) + ' تومان';
+
+        // 2. Render Sales & Profit Trend Chart
+        renderSalesTrendChart(data);
+
+        // 3. Render Brand Share Donut Chart
+        renderBrandShareChart(data.top_brands || []);
+
+        // 4. Render Workshop Production Chart
+        renderWorkshopChart(data.workshop_stats || {});
+
+        // 5. Render Cheques Status Chart & Buckets
+        renderChequesChart(data.cheques_stats || {});
+
+        // 6. Render Debtors Table
+        renderDebtorsTable(data.debtors_stats || []);
+
+    } catch (err) {
+        console.error('Failed to load BI data:', err);
+    } finally {
+        if (spinner) spinner.style.display = 'none';
+        if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+    }
+}
+
+function renderSalesTrendChart(data) {
+    const ctx = document.getElementById('biSalesProfitTrendChart').getContext('2d');
+    const branchData = data.branch_comparison_data || {};
+    const labels = branchData.daily_labels || Array.from({length: 31}, (_, i) => String(i + 1));
+    const s1 = branchData.b1_daily_sales || [];
+    const s2 = branchData.b2_daily_sales || [];
+    const p1 = branchData.b1_daily_profit || [];
+    const p2 = branchData.b2_daily_profit || [];
+    const totalProfit = labels.map((_, idx) => (p1[idx] || 0) + (p2[idx] || 0));
+
+    if (biTrendChart) biTrendChart.destroy();
+
+    biTrendChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: 'فروش شعبه ۱',
+                    data: s1,
+                    backgroundColor: 'rgba(99, 102, 241, 0.75)',
+                    borderRadius: 6,
+                    stack: 'sales'
+                },
+                {
+                    label: 'فروش شعبه ۲',
+                    data: s2,
+                    backgroundColor: 'rgba(6, 182, 212, 0.75)',
+                    borderRadius: 6,
+                    stack: 'sales'
+                },
+                {
+                    type: 'line',
+                    label: 'سود ناخالص کل',
+                    data: totalProfit,
+                    borderColor: '#10b981',
+                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                    borderWidth: 2.5,
+                    pointBackgroundColor: '#10b981',
+                    pointRadius: 3,
+                    tension: 0.35,
+                    fill: false
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    rtl: true,
+                    callbacks: {
+                        label: function(c) {
+                            return c.dataset.label + ': ' + Number(c.raw).toLocaleString('fa-IR') + ' تومان';
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                    ticks: { color: '#94a3b8', font: { family: 'Vazirmatn' } }
+                },
+                y: {
+                    grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                    ticks: {
+                        color: '#94a3b8',
+                        font: { family: 'Vazirmatn' },
+                        callback: val => (val / 1000000).toLocaleString('fa-IR') + ' م'
+                    }
+                }
+            }
+        }
+    });
+}
+
+function renderBrandShareChart(brands) {
+    const ctx = document.getElementById('biBrandShareDonutChart').getContext('2d');
+    const top6 = brands.slice(0, 6);
+    const labels = top6.map(b => b.brand || 'نامشخص');
+    const values = top6.map(b => b.sales || 0);
+
+    const colors = [
+        '#6366f1', '#06b6d4', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'
+    ];
+
+    if (biBrandChart) biBrandChart.destroy();
+
+    biBrandChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: labels,
+            datasets: [{
+                data: values,
+                backgroundColor: colors.slice(0, labels.length),
+                borderWidth: 2,
+                borderColor: '#111827'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '68%',
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    rtl: true,
+                    callbacks: {
+                        label: function(c) {
+                            const b = top6[c.dataIndex] || {};
+                            return b.brand + ': ' + Number(b.sales).toLocaleString('fa-IR') + ' تومان (مارجین: ' + (b.profit_margin || 0) + '%)';
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    const legendContainer = document.getElementById('biTopBrandsLegend');
+    if (legendContainer) {
+        legendContainer.innerHTML = top6.map((b, i) => `
+            <div class="flex items-center justify-between p-1.5 rounded-lg bg-slate-950/40 border border-slate-800/80">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${colors[i % colors.length]}"></span>
+                    <span class="font-bold text-white">${b.brand}</span>
+                </div>
+                <div class="text-left">
+                    <span class="text-slate-300 font-bold">${formatNumber(b.sales)}</span>
+                    <span class="text-[10px] text-emerald-400 mr-1.5 font-bold">(${b.profit_margin || 0}%)</span>
+                </div>
+            </div>
+        `).join('');
+    }
+}
+
+function renderWorkshopChart(workshopStats) {
+    const ctx = document.getElementById('biWorkshopOrdersChart').getContext('2d');
+    const statusCounts = workshopStats.status_counts || {
+        'pending': 0, 'approved': 0, 'in_production': 0, 'ready': 0, 'delivered': 0
+    };
+
+    const labels = ['در انتظار بررسی', 'تأیید شده', 'در حال ساخت در کارگاه', 'آماده تحویل', 'تحویل داده شده'];
+    const dataVals = [
+        statusCounts.pending || 0,
+        statusCounts.approved || 0,
+        statusCounts.in_production || 0,
+        statusCounts.ready || 0,
+        statusCounts.delivered || 0
+    ];
+
+    if (biWorkshopChart) biWorkshopChart.destroy();
+
+    biWorkshopChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'تعداد سفارشات ساخت',
+                data: dataVals,
+                backgroundColor: [
+                    '#f59e0b', '#3b82f6', '#8b5cf6', '#10b981', '#64748b'
+                ],
+                borderRadius: 8
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: { rtl: true }
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: { color: '#94a3b8', font: { family: 'Vazirmatn' } }
+                },
+                y: {
+                    grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                    ticks: { color: '#94a3b8', stepSize: 1 }
+                }
+            }
+        }
+    });
+
+    const statsGrid = document.getElementById('biWorkshopStatsGrid');
+    if (statsGrid) {
+        statsGrid.innerHTML = `
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800">
+                <span class="text-amber-400 font-bold">⏳ در انتظار</span>
+                <div class="text-base font-black text-white mt-0.5">${statusCounts.pending || 0}</div>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800">
+                <span class="text-purple-400 font-bold">🔨 در حال ساخت</span>
+                <div class="text-base font-black text-white mt-0.5">${statusCounts.in_production || 0}</div>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800">
+                <span class="text-emerald-400 font-bold">✅ آماده تحویل</span>
+                <div class="text-base font-black text-white mt-0.5">${statusCounts.ready || 0}</div>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-950/50 border border-slate-800">
+                <span class="text-slate-400 font-bold">📦 کل سفارشات</span>
+                <div class="text-base font-black text-white mt-0.5">${workshopStats.total_orders || 0}</div>
+            </div>
+        `;
+    }
+}
+
+function renderChequesChart(chequesStats) {
+    const ctx = document.getElementById('biChequesStatusDonutChart').getContext('2d');
+    const counts = chequesStats.status_breakdown || {
+        passed: 0, pending: 0, assigned: 0, bounced: 0
+    };
+
+    const labels = ['وصول شده', 'در جریان وصول', 'خرج شده', 'برگشتی'];
+    const dataVals = [
+        counts.passed || 0,
+        counts.pending || 0,
+        counts.assigned || 0,
+        counts.bounced || 0
+    ];
+
+    if (biChequesChart) biChequesChart.destroy();
+
+    biChequesChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: labels,
+            datasets: [{
+                data: dataVals,
+                backgroundColor: ['#10b981', '#f59e0b', '#3b82f6', '#ef4444'],
+                borderWidth: 2,
+                borderColor: '#111827'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '65%',
+            plugins: {
+                legend: { display: false },
+                tooltip: { rtl: true }
+            }
+        }
+    });
+
+    const bucketsContainer = document.getElementById('biChequesMaturityBuckets');
+    if (bucketsContainer) {
+        const mb = chequesStats.maturity_buckets || {};
+        bucketsContainer.innerHTML = `
+            <div class="p-2 rounded-xl bg-rose-500/10 border border-rose-500/20 flex justify-between items-center">
+                <span class="text-rose-400 font-bold">⚠️ سررسید گذشته (معوق):</span>
+                <span class="font-black text-white">${formatNumber(mb.overdue_amount || 0)} تومان <small class="text-rose-300">(${mb.overdue_count || 0} چک)</small></span>
+            </div>
+            <div class="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 flex justify-between items-center">
+                <span class="text-amber-400 font-bold">⏰ سررسید در ۷ روز آینده:</span>
+                <span class="font-black text-white">${formatNumber(mb.next_7_days_amount || 0)} تومان <small class="text-amber-300">(${mb.next_7_days_count || 0} چک)</small></span>
+            </div>
+            <div class="p-2 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex justify-between items-center">
+                <span class="text-indigo-400 font-bold">📅 سررسید تا ۳۰ روز آینده:</span>
+                <span class="font-black text-white">${formatNumber(mb.next_30_days_amount || 0)} تومان <small class="text-indigo-300">(${mb.next_30_days_count || 0} چک)</small></span>
+            </div>
+            <div class="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex justify-between items-center">
+                <span class="text-emerald-400 font-bold">✅ سررسیدهای بلندمدت (> ۳۰ روز):</span>
+                <span class="font-black text-white">${formatNumber(mb.future_amount || 0)} تومان</span>
+            </div>
+        `;
+    }
+}
+
+function renderDebtorsTable(debtors) {
+    const tbody = document.getElementById('biDebtorsTableBody');
+    if (!tbody) return;
+
+    if (!debtors || debtors.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-emerald-400 font-bold">✅ کلیه مشتریان تسویه کامل هستند و مانده معوقی وجود ندارد.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = debtors.slice(0, 10).map((d, idx) => {
+        const riskBadge = d.balance > 50000000
+            ? '<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[10px] font-black">ریسک بالا</span>'
+            : (d.balance > 20000000
+                ? '<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-black">ریسک متوسط</span>'
+                : '<span class="px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 text-[10px] font-bold">ریسک عادی</span>');
+
+        return `
+            <tr class="hover:bg-slate-800/40 transition">
+                <td data-label="رتبه" class="p-2.5 font-bold text-slate-400">#${idx + 1}</td>
+                <td data-label="نام مشتری" class="p-2.5 font-bold text-white flex items-center gap-1.5">
+                    <span>👤</span>
+                    <span>${d.name || 'مشتری نامشخص'}</span>
+                </td>
+                <td data-label="شماره تماس" class="p-2.5 text-slate-300 font-mono">${d.phone || '--'}</td>
+                <td data-label="مانده بدهی" class="p-2.5 text-left font-black text-rose-400">${formatNumber(d.balance)} تومان</td>
+                <td data-label="وضعیت ریسک" class="p-2.5 text-center">${riskBadge}</td>
+                <td data-label="عملیات" class="p-2.5 text-center">
+                    <a href="/admin/customer/statement/${d.id}" class="touch-action-btn px-2.5 py-1 rounded bg-indigo-600/30 hover:bg-indigo-600 text-indigo-300 hover:text-white transition font-bold text-[11px]">
+                        صورتحساب 📄
+                    </a>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadBiAnalyticsData();
+});
+</script>
+{% endblock %}

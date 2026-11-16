@@ -38,6 +38,8 @@
     </script>
     <!-- Chart.js Local -->
     <script src="{{ url_for('static', filename='libs/chartjs/chart.umd.min.js') }}"></script>
+    <!-- HTMX Local Ultra-Fast SPA Interactivity (Option 3) -->
+    <script src="{{ url_for('static', filename='libs/htmx/htmx.min.js') }}"></script>
     <!-- Font Vazirmatn Local -->
     <link href="{{ url_for('static', filename='libs/fonts/vazirmatn.css') }}" rel="stylesheet">
     
@@ -75,6 +77,91 @@
             will-change: transform;
         }
         @media print { .no-print { display: none !important; } }
+
+        /* ==================== 1.1 HTMX DYNAMIC INDICATORS & TRANSITIONS ==================== */
+        .htmx-indicator {
+            display: none !important;
+            opacity: 0;
+            transition: opacity 200ms ease-in;
+        }
+        .htmx-request .htmx-indicator,
+        .htmx-request.htmx-indicator {
+            display: inline-flex !important;
+            opacity: 1 !important;
+        }
+        .htmx-swapping {
+            opacity: 0.2;
+            transition: opacity 150ms ease-out;
+        }
+        .htmx-settling {
+            opacity: 1;
+            transition: opacity 200ms ease-in;
+        }
+
+        /* ==================== 1.2 MOBILE TOUCH & RESPONSIVE POLISH (OPTION 3) ==================== */
+        button, a, input, select, textarea, .touch-target {
+            touch-action: manipulation;
+        }
+        .touch-action-btn {
+            min-height: 44px;
+            min-width: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .table-responsive-touch {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(99, 102, 241, 0.4) transparent;
+        }
+        .table-responsive-touch::-webkit-scrollbar {
+            height: 6px;
+        }
+        .table-responsive-touch::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.4);
+            border-radius: 9999px;
+        }
+        @media (max-width: 768px) {
+            .mobile-stack {
+                display: flex !important;
+                flex-direction: column !important;
+                width: 100% !important;
+            }
+            .mobile-card-grid {
+                display: grid !important;
+                grid-template-columns: 1fr !important;
+                gap: 0.75rem !important;
+            }
+            .table-mobile-card th {
+                display: none;
+            }
+            .table-mobile-card tr {
+                display: block;
+                margin-bottom: 0.85rem;
+                padding: 0.75rem;
+                border-radius: 0.85rem;
+                background: rgba(17, 24, 39, 0.75);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+            }
+            .table-mobile-card td {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                padding: 0.4rem 0.25rem;
+                border-bottom: 1px dashed rgba(255, 255, 255, 0.05);
+            }
+            .table-mobile-card td:last-child {
+                border-bottom: none;
+            }
+            .table-mobile-card td::before {
+                content: attr(data-label);
+                font-weight: 700;
+                color: #94a3b8;
+                font-size: 0.8rem;
+                margin-left: 0.5rem;
+            }
+        }
 
         /* ==================== 2. GLOBAL CARD DESIGN (HIGH CONTRAST) ==================== */
         .glass-card, .bg-white {
@@ -353,15 +440,15 @@
 
                 <!-- Navigation Links -->
                 <div class="flex flex-wrap items-center gap-1.5">
-                <a href="{{ url_for('index') }}" class="nav-pill {% if request.endpoint in ['index', 'seller_dashboard', 'admin_dashboard'] %}active{% endif %}">
+                <a href="{{ url_for('index') }}" class="nav-pill {% if request.endpoint and request.endpoint.split('.')[-1] in ['index', 'seller_dashboard', 'admin_dashboard'] %}active{% endif %}">
                     <span>📊</span> داشبورد
                 </a>
                 
-                <a href="{{ url_for('inventory_view') }}" class="nav-pill {% if request.endpoint == 'inventory_view' %}active{% endif %}">
+                <a href="{{ url_for('inventory_view') }}" class="nav-pill {% if request.endpoint and request.endpoint.split('.')[-1] == 'inventory_view' %}active{% endif %}">
                     <span>📦</span> انبارداری
                 </a>
 
-                <a href="{{ url_for('workshop_orders_hub') }}" class="nav-pill relative {% if request.endpoint == 'workshop_orders_hub' %}active{% endif %}" title="سفارشات ساخت کارگاه (کابین، آینه، باکس)">
+                <a href="{{ url_for('workshop_orders_hub') }}" class="nav-pill relative {% if request.endpoint and request.endpoint.split('.')[-1] == 'workshop_orders_hub' %}active{% endif %}" title="سفارشات ساخت کارگاه (کابین، آینه، باکس)">
                     <span>🔨</span> کارگاه
                     {% if pending_workshop_orders_count and pending_workshop_orders_count > 0 %}
                     <span class="absolute -top-1.5 -right-1 px-1.5 py-0.2 min-w-[18px] text-[10px] font-black rounded-full bg-rose-500 text-white animate-pulse text-center">
@@ -371,44 +458,48 @@
                 </a>
 
                 {% if session.get('role') == 'admin' or session.get('can_manage_inventory') %}
-                <a href="{{ url_for('warehouse_purchases_view') }}" class="nav-pill {% if request.endpoint == 'warehouse_purchases_view' %}active{% endif %}" title="ثبت خرید انبار و کسر از دخل مغازه">
+                <a href="{{ url_for('warehouse_purchases_view') }}" class="nav-pill {% if request.endpoint and request.endpoint.split('.')[-1] == 'warehouse_purchases_view' %}active{% endif %}" title="ثبت خرید انبار و کسر از دخل مغازه">
                     <span>🛒</span> خرید انبار
                 </a>
-                <a href="{{ url_for('catalog_view') }}" class="nav-pill {% if request.endpoint == 'catalog_view' %}active{% endif %}">
+                <a href="{{ url_for('catalog_view') }}" class="nav-pill {% if request.endpoint and request.endpoint.split('.')[-1] == 'catalog_view' %}active{% endif %}">
                     <span>📋</span> کاتالوگ
                 </a>
                 {% endif %}
 
                 {% if session.get('role') == 'admin' or session.get('username') in ['admin', 'zamani', 'abolfazl'] or session.get('can_manage_inventory') %}
-                <a href="{{ url_for('admin_vanity_production') }}" class="nav-pill {% if request.endpoint == 'admin_vanity_production' %}active{% endif %}" title="آمار و رهگیری ۷ مرحله خط تولید کابین روشویی">
+                <a href="{{ url_for('admin_vanity_production') }}" class="nav-pill {% if request.endpoint and request.endpoint.split('.')[-1] == 'admin_vanity_production' %}active{% endif %}" title="آمار و رهگیری ۷ مرحله خط تولید کابین روشویی">
                     <span>🏭</span> خط تولید کابین
                 </a>
                 {% endif %}
 
                 {% if session.get('role') == 'admin' %}
-                <a href="{{ url_for('admin_shift_reports_view') }}" class="nav-pill {% if request.endpoint == 'admin_shift_reports_view' %}active{% endif %}" title="گزارش پایان روز و بستن دخل فروشندگان">
+                <a href="{{ url_for('admin_bi_dashboard') }}" class="nav-pill {% if request.endpoint and request.endpoint.split('.')[-1] in ['admin_bi_dashboard', 'bi_dashboard'] %}active{% endif %}" title="داشبورد تحلیلی و هوش تجاری مدیران">
+                    <span>📈</span> هوش تجاری (BI)
+                </a>
+
+                <a href="{{ url_for('admin_shift_reports_view') }}" class="nav-pill {% if request.endpoint and request.endpoint.split('.')[-1] == 'admin_shift_reports_view' %}active{% endif %}" title="گزارش پایان روز و بستن دخل فروشندگان">
                     <span>📑</span> گزارش دخل
                 </a>
 
-                <a href="{{ url_for('payroll_view') }}" class="nav-pill {% if request.endpoint == 'payroll_view' %}active{% endif %}">
+                <a href="{{ url_for('payroll_view') }}" class="nav-pill {% if request.endpoint and request.endpoint.split('.')[-1] == 'payroll_view' %}active{% endif %}">
                     <span>💼</span> حقوق
                 </a>
 
-                <a href="{{ url_for('customers_view') }}" class="nav-pill {% if request.endpoint == 'customers_view' %}active{% endif %}">
+                <a href="{{ url_for('customers_view') }}" class="nav-pill {% if request.endpoint and request.endpoint.split('.')[-1] == 'customers_view' %}active{% endif %}">
                     <span>👥</span> مشتریان
                 </a>
 
-                <a href="{{ url_for('cheques_view') }}" class="nav-pill {% if request.endpoint == 'cheques_view' %}active{% endif %}">
+                <a href="{{ url_for('cheques_view') }}" class="nav-pill {% if request.endpoint and request.endpoint.split('.')[-1] == 'cheques_view' %}active{% endif %}">
                     <span>🗓️</span> چک‌ها
                 </a>
 
-                <a href="{{ url_for('store_settings_view') }}" class="nav-pill {% if request.endpoint == 'store_settings_view' %}active{% endif %}">
+                <a href="{{ url_for('store_settings_view') }}" class="nav-pill {% if request.endpoint and request.endpoint.split('.')[-1] == 'store_settings_view' %}active{% endif %}">
                     <span>⚙️</span> تنظیمات
                 </a>
                 {% endif %}
 
                 <!-- User Profile & Avatar -->
-                <a href="{{ url_for('user_profile') }}" class="nav-pill flex items-center gap-2 {% if request.endpoint == 'user_profile' %}active{% endif %}" title="مشاهده پروفایل و پرونده پرسنلی">
+                <a href="{{ url_for('user_profile') }}" class="nav-pill flex items-center gap-2 {% if request.endpoint and request.endpoint.split('.')[-1] == 'user_profile' %}active{% endif %}" title="مشاهده پروفایل و پرونده پرسنلی">
                     <div class="relative flex-shrink-0">
                         {% if current_user and (current_user.avatar_data or current_user.avatar) %}
                             <img src="{{ current_user.avatar_data if current_user.avatar_data else url_for('serve_avatar', filename=current_user.avatar) }}"

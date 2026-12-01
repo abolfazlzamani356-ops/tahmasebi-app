@@ -514,7 +514,7 @@ def initialize_database():
     # بارگذاری کاتالوگ‌های رسمی
     try:
         from abs_catalog_data import generate_all_abs_items
-        _seed_catalog('آس (ABS)', generate_all_abs_items, 18.0, 'ABS', update_existing=True)
+        _seed_catalog('آس (ABS)', generate_all_abs_items, 30.0, 'ABS', update_existing=True)
     except Exception as e:
         app.logger.warning(f"ABS import warning: {e}")
 
@@ -558,7 +558,7 @@ def initialize_database():
 
     try:
         from ilia_steel_catalog_data import generate_all_ilia_steel_items
-        _seed_catalog('ایلیا استیل (Ilia Steel)', generate_all_ilia_steel_items, 18.0, 'Ilia Steel', update_existing=True)
+        _seed_catalog('ایلیا استیل (Ilia Steel)', generate_all_ilia_steel_items, 15.0, 'Ilia Steel', update_existing=True)
     except Exception as e:
         app.logger.warning(f"Ilia Steel import warning: {e}")
 
